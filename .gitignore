@@ -33,3 +33,6 @@ data/output_yolo/train/weights/*
 # Local assistant notes
 CLAUDE.md
 .claude/
+
+# Local skill marker, not part of the project
+.simple-ready

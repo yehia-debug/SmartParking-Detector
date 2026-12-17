@@ -1,62 +1,107 @@
 # Smart Parking Occupancy Counter
 
-Decides which marked parking bays are occupied, from video of a car park filmed by a fixed camera. It runs locally and
-handles only the video you give it. A fine-tuned YOLOv8n car detector runs on each frame, split into overlapping tiles so small
-cars are found, and a bay counts as occupied when a detected car contains the bay centre.
+Detects which marked parking bays are occupied in video from a fixed, high camera. Put a video in `data/raw`, run the
+launcher, and get an annotated review video plus a per-bay occupancy log.
 
-**Key result:** the YOLO car detector scores 99.6% on a labelled still-image test split. This is optimistic; see
-[Limitations and challenges](#limitations-and-challenges). The drone clip has no hand labels, so there is no accuracy figure for it yet.
+![Occupancy review: red bays are occupied, green bays are vacant, cyan boxes are detected cars](docs/demo.gif)
 
-## Demo
+## How it works
 
-![Last output on the lot.mp4 drone clip: red bays are occupied, green are vacant, cyan boxes are detected cars](docs/demo.gif)
+1. **Frame extraction.** Each video is sampled at a fixed interval (one frame per second by default).
+2. **Tiled detection.** Each frame is split into a 2×2 grid of overlapping tiles, and a fine-tuned YOLOv8n car detector
+   runs on each tile at 1280 px. Tiling keeps small cars in 4K frames detectable.
+3. **Bay decision.** A bay is occupied when a detected car box contains the bay centre.
+4. **Output.** A review video and a CSV log are written for each input video.
 
 ## Quick start
 
-1. Install [Python 3.10 or newer](https://www.python.org/downloads/).
-   On Windows, tick **Add python.exe to PATH** in the installer.
-2. On this GitHub page, click **Code** > **Download ZIP**, then unzip it.
-3. Put your video in `data/raw`. It should come from a fixed, high camera that sees the whole lot. The bay file
-   `data/raw/bays_fitted.json` is calibrated to the drone clip `lot.mp4`; for your own video you need your own bay file
-   (see [Limitations](#limitations-and-challenges)).
-4. Start it:
-   - **Windows:** double-click `run.bat`. It analyses every `.mp4` in `data/raw`. The window stays open at the end.
-     If Windows shows "Windows protected your PC", click **More info** > **Run anyway**.
-   - **Mac / Linux:** run `sh run.sh` in a terminal in this folder.
-5. Find the output video in `data/output_yolo_frames/<video name>/review.mp4`.
+1. Install [Python 3.10 or newer](https://www.python.org/downloads/). On Windows, tick **Add python.exe to PATH** in the installer.
+2. Download this repository (**Code** > **Download ZIP**) and unzip it.
+3. Copy your video (`.mp4`) into `data/raw`.
+4. Start the analysis:
+   - **Windows:** double-click `run.bat`.
+     If Windows shows "Windows protected your PC", choose **More info** > **Run anyway**.
+   - **macOS / Linux:** run `sh run.sh` in a terminal in the project folder.
 
-The first start downloads the requirements and takes a few minutes.
+The first run installs the dependencies, which takes a few minutes.
 
-**Outputs** (per video, in `data/output_yolo_frames/<video name>/`):
-- `review.mp4`: the video with each analysed frame annotated. Red bays are occupied, green are vacant, cyan boxes are detected cars.
-- `occupancy_yolo.csv`: time in seconds, bay ID, occupied (1) or vacant (0), for each analysed frame.
+## Output
 
-By default one frame per second is analysed, and `review.mp4` plays at 2 frames per second. To analyse every frame (slow: about
-20 minutes on a CPU for a 30-second clip), run `run.bat` with the video path and `--every 0.0334`, for example `run.bat --every 0.0334` (Windows) or
-`sh run.sh --every 0.0334` (Mac / Linux). To analyse one specific file, add `--input path/to/video.mp4`. Extracted frames go to `data/frames/`, which can get large.
+For each video `<name>.mp4` in `data/raw`, results are written to `data/output_yolo_frames/<name>/`:
 
-**Retraining the detector** needs the labelled car dataset in `data/raw/mydata` (not included): `python -m src.yolo_detector --epochs 30`.
+| File | Contents |
+|---|---|
+| `review.mp4` | The video with bays coloured by state and detected cars boxed. Played at 2 frames per second. |
+| `occupancy_yolo.csv` | One row per analysed frame and bay: `time_s`, `bay_id`, `occupied` (1 = occupied, 0 = vacant). |
 
-## Limitations and challenges
+## Options
 
-**Limitations**
-- **Flicker.** We wanted stable readings. Each frame is judged on its own with no smoothing, so readings flicker between frames.
-  Not solved. The classical pipeline's smoothing was set aside with that approach.
-- **Camera drift.** We wanted bays to follow the camera. The drone moves by up to about 50 px and the bay file is fixed, so a bay can be
-  read against a neighbouring car. Not solved.
-- **Camera distance.** The camera is high and far from the cars, so they are small in the frame. A closer, higher-resolution video may fix
-  most of these issues; this has not been tested.
-- **Accuracy.** YOLO scored 99.6% on a labelled still-image test split, but the same images were used to choose the checkpoint, so the
-  score is optimistic. The drone clip has no hand labels, so its accuracy is unknown.
+Run the launcher with extra arguments, for example `run.bat --every 0.0334` or `sh run.sh --input path/to/video.mp4`.
 
-**Challenges**
-- **Small and dark cars.** We wanted every car found in 4K frames. Whole-frame detection at 640 px missed many. Splitting each frame into
-  overlapping 2×2 tiles at 1280 px helped, but dark cars are still sometimes missed. Worked around.
-- **False boxes on road markings.** Whole-frame detection at 1280 px boxed road arrows and lane lines. Tiling removed most of them. Solved.
-- **Double counting at tile seams.** A car on the edge between two tiles can be detected twice, which inflates box totals. Bay readings are
-  not affected, because a bay only needs one car box over its centre. Worked around.
-- **Classical pipeline.** Background subtraction with edge density reached 80.7% on the still-image test split, below YOLO, so it was set
-  aside. Its code is kept but is not part of the run. Dropped.
+| Option | Default | Meaning |
+|---|---|---|
+| `--input` | every `.mp4` in `data/raw` | One or more videos to analyse |
+| `--every` | `1.0` | Seconds between analysed frames. `0.0334` analyses every frame of a 30 fps video (slow: roughly 20 minutes per 30-second clip on a CPU). |
+| `--video-fps` | `2.0` | Playback speed of `review.mp4` |
+| `--rois` | `data/raw/bays_fitted.json` | Bay polygons (four corner points per bay) |
+| `--grid` | `2` | Tiles per side; `1` runs on the whole frame |
+| `--imgsz` | `1280` | YOLO input size |
+| `--conf` | `0.25` | Minimum detection confidence |
+
+## Requirements for your video
+
+- A fixed camera filmed from above, with the whole car park in view.
+- A bay file that matches the camera. The included `data/raw/bays_fitted.json` is calibrated to the sample clip `lot.mp4`.
+  For a different car park, the bay polygons must be redefined for that camera; otherwise occupancy readings will not be meaningful.
+
+## Model
+
+The detector is YOLOv8n, fine-tuned on a labelled car dataset (`src/yolo_detector.py`). The trained weights are in
+`data/output_yolo/train/weights/best.pt`. To retrain, place the dataset in `data/raw/mydata` and run
+`python -m src.yolo_detector --epochs 30` (about one hour on a CPU).
+
+## Results
+
+On a labelled still-image test split the detector reaches **99.6%** per-bay accuracy. This figure is optimistic: the same
+test images were used to choose the checkpoint. No accuracy has yet been measured on video, as the sample clip has no hand labels.
+
+## Limitations
+
+- **Flicker.** Each frame is judged on its own with no temporal smoothing, so readings can change between frames.
+- **Camera drift.** The bay polygons are fixed. The camera moves by up to about 50 px in the sample clip, so a bay can be read against a neighbouring car.
+- **Camera distance.** The sample camera is high and far from the cars, so cars are small in the frame. A closer, higher-resolution camera may
+  resolve most of these issues; this has not been tested.
+- **Dark cars.** Dark vehicles are sometimes missed.
+- **Double counting.** A car on the seam between two tiles can be detected twice. Bay readings are unaffected, but box totals are inflated.
+
+## Classical pipeline (set aside)
+
+An earlier version used background subtraction (MOG2), Canny edge density and grey-level spread inside an oval at each
+bay. It reached 80.7% on the still-image test split, below the detector, and is no longer part of the run. Its code remains in
+`src/cli.py`, `src/detector.py` and `src/tracker.py`.
+
+## Project structure
+
+```text
+src/
+  yolo_frames.py      # Video -> frames -> tiled detection -> occupancy CSV and review video
+  yolo_detector.py    # Fine-tuning, car detection, bay occupancy rule
+  rows.py             # Row fitting used to build the bay file
+  eval_stills.py      # Still-image evaluation
+  holdout.py          # Leave-one-scene-out evaluation (unfinished)
+  detector.py, tracker.py, cli.py   # Classical pipeline (set aside)
+tests/                # Unit tests
+data/raw/             # Input videos and bay file
+data/output_yolo/     # Trained weights
+docs/demo.gif         # Demo
+```
+
+## Development
+
+```
+python -m pytest -q       # tests
+python -m ruff check .    # lint
+```
 
 ## License
 
