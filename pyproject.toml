@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+pythonpath = ["."]  # lets plain `pytest` import the src package
+
+[tool.ruff]
+line-length = 110

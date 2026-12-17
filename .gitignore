@@ -1,0 +1,35 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Inputs and results can be personal or large: keep them out of git.
+data/raw/*
+!data/raw/bays_fitted.json
+!data/raw/.gitkeep
+data/frames/
+data/output/*
+data/output_yolo_frames/
+data/output_yolo_full/
+data/output_mydata/
+data/output_holdout/
+data/labels/
+data/debug/*
+!data/output/.gitkeep
+!data/debug/.gitkeep
+data/*.log
+
+# Model files: only the fine-tuned YOLO weights are shipped
+*.pt
+!data/output_yolo/train/weights/best.pt
+data/output_yolo/*
+!data/output_yolo/train/
+data/output_yolo/train/*
+!data/output_yolo/train/weights/
+data/output_yolo/train/weights/*
+!data/output_yolo/train/weights/best.pt
+
+# Local assistant notes
+CLAUDE.md
+.claude/
